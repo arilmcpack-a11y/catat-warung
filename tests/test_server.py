@@ -47,6 +47,19 @@ class AppTests(unittest.TestCase):
   self.assertEqual(self.req('/api/settings','PUT',{'theme':'dark','language':'en','low_stock_alert':True})[0],200)
   self.assertEqual(self.req('/api/settings')[1]['settings']['language'],'en')
   self.assertEqual(self.req(f'/api/products/{pid}','DELETE')[0],200); self.assertEqual(self.req('/api/products')[1]['products'],[])
+ def test_product_sales_report_and_audited_stock_adjustment(self):
+  pid=self.req('/api/products','POST',{'name':'Kopi','price':7000,'stock':8})[1]['product']['id']
+  self.req('/api/sales','POST',{'items':[{'product_id':pid,'quantity':3}]})
+  report=self.req('/api/reports/products?from=2000-01-01&to=2099-12-31')[1]['products']
+  self.assertEqual(report[0]['quantity'],3); self.assertEqual(report[0]['revenue'],21000)
+  code,result=self.req(f'/api/products/{pid}/adjust','POST',{'stock':4,'note':'Hitung fisik'})
+  self.assertEqual(code,200); self.assertEqual(result['quantity_delta'],-1)
+  product=self.req('/api/products')[1]['products'][0]; self.assertEqual(product['stock'],4)
+  movement=self.req(f'/api/stock-movements?product_id={pid}')[1]['movements'][0]
+  self.assertEqual(movement['kind'],'adjustment'); self.assertEqual(movement['quantity_delta'],-1); self.assertEqual(movement['note'],'Hitung fisik')
+  self.assertEqual(self.req(f'/api/products/{pid}/adjust','POST',{'stock':4,'note':'Tidak berubah'})[0],400)
+  self.assertEqual(self.req(f'/api/products/{pid}/adjust','POST',{'stock':10,'note':''})[0],400)
+  self.assertEqual(self.req('/api/reports/products?from=2099-01-02&to=2099-01-01')[0],400)
  def test_local_day_date_bounds_use_store_timezone(self):
   lower,upper=self.s.date_bounds('2026-01-01','2026-01-01')
   self.assertEqual(lower,'2025-12-31T17:00:00+00:00')

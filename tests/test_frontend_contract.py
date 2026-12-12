@@ -17,6 +17,8 @@ class FrontendContractTests(unittest.TestCase):
   self.assertEqual(idkeys,enkeys)
  def test_interface_writes_to_backend_not_localstorage_for_records(self):
   self.assertIn("api('/api/products'",JS); self.assertIn("api('/api/sales'",JS)
+  self.assertIn('/api/reports/products',JS)
+  self.assertIn('data-adjust',JS)
   self.assertNotIn("localStorage.setItem('products'",JS)
   self.assertIn("if(!r.ok)throw new Error",JS)
 if __name__=='__main__': unittest.main(verbosity=2)

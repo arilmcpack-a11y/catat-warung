@@ -4,10 +4,10 @@ Bukan mockup: katalog, stok, transaksi, riwayat pergerakan, laporan, dan pengatu
 
 ## Fungsi yang tersedia
 - **Barang:** tambah barang, SKU opsional yang unik, harga jual, stok awal, ambang stok menipis, edit nama/harga, arsip tanpa menghapus transaksi lama.
-- **Stok:** penerimaan stok tercatat sebagai pergerakan; daftar riwayat stok; stok awal dan stok saat ini dipisahkan dari riwayat transaksi.
+- **Stok:** penerimaan dan penyesuaian stok tercatat sebagai pergerakan dengan alasan, jumlah perubahan, dan stok setelah tindakan; riwayat stok; stok awal dan stok saat ini dipisahkan dari transaksi penjualan.
 - **Penjualan multi-barang:** satu transaksi bisa berisi beberapa barang; stok diperiksa dan dikurangi dalam satu transaksi database atomik. Jika salah satu barang tidak cukup, seluruh transaksi dibatalkan.
 - **Riwayat yang konsisten:** nama dan harga yang terjual disimpan sebagai snapshot; edit katalog tidak mengubah penjualan lama. Pembatalan transaksi memerlukan alasan, mengembalikan stok, dan tetap meninggalkan jejak.
-- **Laporan:** omzet dan jumlah transaksi/barang untuk rentang tanggal, tidak termasuk transaksi yang dibatalkan; omzet bukan laba.
+- **Laporan:** omzet dan jumlah transaksi/barang untuk rentang tanggal, tidak termasuk transaksi yang dibatalkan; omzet bukan laba. Ringkasan juga merangking hingga 10 produk berdasarkan omzet beserta jumlah unit terjual.
 - **Pengaturan:** tema sistem/terang/gelap dan bahasa Indonesia/English; peringatan browser opsional saat aplikasi terbuka.
 - **Ekspor:** laporan transaksi CSV dan cadangan JSON dari data yang tersimpan.
 - **UX:** validasi dan pesan sukses/gagal yang terlihat; bila server mati, perubahan tidak dianggap tersimpan.
@@ -33,7 +33,7 @@ CATAT_WARUNG_DB=/path/yang/aman/catat-warung.sqlite3 python3 server.py
 Secara default, database dibuat di folder `data/`. Simpan cadangan secara rutin: salin database ketika server tidak sedang menerima perubahan atau gunakan ekspor JSON dari aplikasi. Uji pemulihan cadangan sebelum mengandalkannya.
 
 ## API ringkas
-Semua API menerima/merespons JSON. Endpoint utama: `GET /api/health`, `GET/POST /api/products`, `PUT/DELETE /api/products/{id}`, `POST /api/products/{id}/restock`, `GET/POST /api/sales`, `POST /api/sales/{id}/void`, `GET /api/reports/summary?from=YYYY-MM-DD&to=YYYY-MM-DD`, `GET /api/stock-movements`, serta `GET/PUT /api/settings`.
+Semua API menerima/merespons JSON. Endpoint utama: `GET /api/health`, `GET/POST /api/products`, `PUT/DELETE /api/products/{id}`, `POST /api/products/{id}/restock`, `GET/POST /api/sales`, `POST /api/sales/{id}/void`, `GET /api/reports/summary?from=YYYY-MM-DD&to=YYYY-MM-DD`, `GET /api/stock-movements`, `GET /api/reports/products?from=YYYY-MM-DD&to=YYYY-MM-DD`, `POST /api/products/{id}/adjust` (butuh `stock` dan `note`), serta `GET/PUT /api/settings`.
 
 ## Menjalankan tes
 

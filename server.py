@@ -132,6 +132,7 @@ class Handler(BaseHTTPRequestHandler):
     if path=='/api/settings': self.settings_get(); return
     if path=='/api/backup': self.backup_get(); return
     if path=='/api/stock-movements': self.movements_get(parse_qs(u.query)); return
+    if path=='/api/reports/products': self.product_report_get(parse_qs(u.query)); return
     bad('Endpoint tidak ditemukan.',404)
    file=(ROOT/'public'/('index.html' if path=='/' else path.lstrip('/'))).resolve()
    public=(ROOT/'public').resolve()
@@ -155,6 +156,7 @@ class Handler(BaseHTTPRequestHandler):
    if method=='POST' and path=='/api/sales': self.sale_create(payload); return
    if method=='POST' and re.fullmatch(r'/api/sales/\d+/void',path): self.sale_void(parse_id(path.split('/')[-2]),payload); return
    if method=='POST' and re.fullmatch(r'/api/products/\d+/restock',path): self.restock(parse_id(path.split('/')[-2]),payload); return
+   if method=='POST' and re.fullmatch(r'/api/products/\d+/adjust',path): self.adjust_stock(parse_id(path.split('/')[-2]),payload); return
    if method=='PUT' and path=='/api/settings': self.settings_put(payload); return
    bad('Endpoint tidak ditemukan.',404)
   except APIError as e: self.send_json(e.status,{'error':e.message})
@@ -239,6 +241,20 @@ class Handler(BaseHTTPRequestHandler):
   with DB_LOCK:
    c=connect(); row=c.execute('SELECT COUNT(*) count,COALESCE(SUM(total),0) revenue FROM sales WHERE voided_at IS NULL AND created_at>=? AND created_at<?',(lower,upper)).fetchone(); qty=c.execute('SELECT COALESCE(SUM(si.quantity),0) qty FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE s.voided_at IS NULL AND s.created_at>=? AND s.created_at<?',(lower,upper)).fetchone()['qty']; low=c.execute('SELECT COUNT(*) FROM products WHERE active=1 AND stock<=low_stock').fetchone()[0]; c.close()
   self.send_json(200,{'from':start,'to':end,'transactions':row['count'],'revenue':row['revenue'],'items_sold':qty,'low_stock_products':low})
+ def product_report_get(self,q):
+  start=iso_date(q.get('from',[date.today().isoformat()])[0],'Tanggal awal'); end=iso_date(q.get('to',[date.today().isoformat()])[0],'Tanggal akhir')
+  if start>end: bad('Tanggal awal tidak boleh melewati tanggal akhir.')
+  lower,upper=date_bounds(start,end)
+  with DB_LOCK:
+   c=connect()
+   rows=c.execute("""SELECT si.product_id,si.product_name,si.sku,
+    SUM(si.quantity) quantity,SUM(si.line_total) revenue,COUNT(DISTINCT s.id) transactions
+    FROM sale_items si JOIN sales s ON s.id=si.sale_id
+    WHERE s.voided_at IS NULL AND s.created_at>=? AND s.created_at<?
+    GROUP BY si.product_id,si.product_name,si.sku
+    ORDER BY revenue DESC,quantity DESC,si.product_name COLLATE NOCASE LIMIT 500""",(lower,upper)).fetchall()
+   c.close()
+  self.send_json(200,{'from':start,'to':end,'products':[dict(r) for r in rows]})
  def movements_get(self,q):
   raw=q.get('product_id',[None])[0]
   try: limit=integer(int(q.get('limit',['100'])[0]),'Limit',1,500)
@@ -258,6 +274,20 @@ class Handler(BaseHTTPRequestHandler):
    if n>10**9: c.rollback(); c.close(); bad('Stok akan melebihi batas sistem.')
    c.execute('UPDATE products SET stock=?,updated_at=? WHERE id=?',(n,ts,pid)); c.execute("INSERT INTO stock_movements(product_id,kind,quantity_delta,stock_after,note,created_at) VALUES(?,'restock',?,?,?,?)",(pid,qty,n,note,ts)); c.commit(); c.close()
   self.send_json(200,{'ok':True,'stock':n})
+ def adjust_stock(self,pid,p):
+  target=integer(p.get('stock'),'Stok baru',0,10**9)
+  note=text(p.get('note'),'Alasan penyesuaian',True,300)
+  ts=now_iso()
+  with DB_LOCK:
+   c=connect(); c.execute('BEGIN IMMEDIATE')
+   r=c.execute('SELECT * FROM products WHERE id=? AND active=1',(pid,)).fetchone()
+   if not r: c.rollback(); c.close(); bad('Barang tidak ditemukan atau sudah diarsipkan.',404)
+   delta=target-r['stock']
+   if not delta: c.rollback(); c.close(); bad('Stok baru sama dengan stok saat ini.')
+   c.execute('UPDATE products SET stock=?,updated_at=? WHERE id=?',(target,ts,pid))
+   c.execute("INSERT INTO stock_movements(product_id,kind,quantity_delta,stock_after,note,created_at) VALUES(?,'adjustment',?,?,?,?)",(pid,delta,target,note,ts))
+   c.commit(); c.close()
+  self.send_json(200,{'ok':True,'stock':target,'quantity_delta':delta})
  def sale_void(self,sid,p):
   note=text(p.get('reason'),'Alasan pembatalan',True,300); ts=now_iso()
   with DB_LOCK:
